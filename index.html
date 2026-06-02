@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>定投收益计算器</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #070b1a;
+    --surface: rgba(18, 22, 48, 0.85);
+    --border: rgba(255, 255, 255, 0.07);
+    --text: #d8dae6;
+    --muted: #787a94;
+    --purple: #8b5cf6;
+    --purple-glow: rgba(139, 92, 246, 0.35);
+    --green: #22c55e;
+    --green-glow: rgba(34, 197, 94, 0.4);
+    --blue: #3b82f6;
+    --blue-glow: rgba(59, 130, 246, 0.3);
+    --orange: #f59e0b;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow-x: hidden;
+  }
+
+  /* ambient background glow */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -30%;
+    left: -20%;
+    width: 80vw;
+    height: 80vh;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    bottom: -20%;
+    right: -15%;
+    width: 70vw;
+    height: 70vh;
+    background: radial-gradient(circle, rgba(59, 130, 246, 0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 1000px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  /* ===== HERO ===== */
+  .hero {
+    text-align: center;
+    padding: 8px 0 4px;
+  }
+  .hero .badge {
+    display: inline-block;
+    padding: 5px 16px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #a78bfa;
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(139, 92, 246, 0.2);
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    font-size: 2.6rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    line-height: 1.15;
+    background: linear-gradient(135deg, #e0e7ff 0%, #a5b4fc 30%, #c4b5fd 60%, #93c5fd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero .subtitle {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.92rem;
+    letter-spacing: 0.04em;
+  }
+
+  /* ===== CARD ===== */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 30px 34px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 8px 40px rgba(0,0,0,0.3);
+  }
+
+  /* ===== FREQUENCY SEGMENT ===== */
+  .freq-section {
+    margin-bottom: 22px;
+  }
+  .freq-section .section-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .freq-row {
+    display: flex;
+    gap: 6px;
+    background: rgba(255,255,255,0.03);
+    border-radius: 14px;
+    padding: 5px;
+  }
+  .freq-btn {
+    flex: 1;
+    padding: 11px 8px;
+    border-radius: 11px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .freq-btn:hover {
+    color: #c0c0d0;
+    background: rgba(255,255,255,0.04);
+  }
+  .freq-btn.active {
+    background: rgba(139, 92, 246, 0.2);
+    color: #c4b5fd;
+    font-weight: 700;
+    box-shadow: 0 2px 12px rgba(139, 92, 246, 0.15);
+  }
+
+  /* ===== INPUT ROW ===== */
+  .input-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+  .input-group label {
+    display: block;
+    color: #a0a2b8;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+    letter-spacing: 0.03em;
+  }
+  .input-group .input-wrapper {
+    position: relative;
+  }
+  .input-group input {
+    width: 100%;
+    padding: 15px 44px 15px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    color: #e8eaf0;
+    font-size: 1.1rem;
+    font-weight: 500;
+    outline: none;
+    transition: all 0.25s;
+  }
+  .input-group input:focus {
+    border-color: var(--purple);
+    background: rgba(255,255,255,0.07);
+    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.1);
+  }
+  .input-group .suffix {
+    position: absolute;
+    right: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #5a5c78;
+    font-size: 0.88rem;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  /* ===== BUTTONS ===== */
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+  .btn {
+    padding: 15px 48px;
+    border-radius: 14px;
+    border: none;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #7c3aed, #6366f1);
+    color: #fff;
+    box-shadow: 0 4px 24px var(--purple-glow);
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 36px rgba(139, 92, 246, 0.5);
+  }
+  .btn-primary:active {
+    transform: translateY(0);
+  }
+  .btn-secondary {
+    background: rgba(255,255,255,0.05);
+    color: #a0a2b8;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .btn-secondary:hover {
+    background: rgba(255,255,255,0.09);
+    color: #d0d2e0;
+  }
+
+  /* ===== RESULTS ===== */
+  .results-section {
+    display: none;
+  }
+  .results-section.show { display: block; }
+
+  .results-hero {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .result-main {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 28px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.12), rgba(59, 130, 246, 0.08));
+    border: 1px solid rgba(139, 92, 246, 0.18);
+  }
+  .result-main .rm-label {
+    font-size: 0.82rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .result-main .rm-value {
+    font-size: 2.6rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #e8eaf8, #c4b5fd);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+  .result-main .rm-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 24px;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .rm-badge.profit {
+    background: rgba(34, 197, 94, 0.12);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.25);
+  }
+
+  .result-mini {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .result-mini .rm-item {
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: rgba(255,255,255,0.025);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .rm-item .rmi-label {
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.04em;
+  }
+  .rm-item .rmi-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #e0e2f0;
+  }
+  .rm-item .rmi-value.accent-green { color: #4ade80; }
+  .rm-item .rmi-value.accent-blue { color: #60a5fa; }
+
+  /* ===== CHART ===== */
+  .chart-card {
+    margin-top: 20px;
+  }
+  .chart-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .chart-header .ch-title {
+    font-size: 0.82rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    font-weight: 600;
+  }
+  .chart-legend {
+    display: flex;
+    gap: 20px;
+    font-size: 0.8rem;
+    color: #a0a2b8;
+  }
+  .chart-legend span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .legend-dot.asset { background: #8b5cf6; }
+  .legend-dot.cost { background: #3b82f6; border: 1px dashed #3b82f6; background: transparent; }
+
+  .chart-wrapper {
+    position: relative;
+    height: 380px;
+  }
+  canvas { width: 100% !important; height: 100% !important; }
+
+  /* ===== PRESET CHIPS ===== */
+  .presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .preset-chip {
+    padding: 5px 14px;
+    border-radius: 18px;
+    font-size: 0.76rem;
+    color: #8a8ca0;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.02em;
+  }
+  .preset-chip:hover {
+    border-color: rgba(255,255,255,0.18);
+    color: #c0c2d8;
+    background: rgba(255,255,255,0.06);
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 750px) {
+    .hero h1 { font-size: 1.7rem; }
+    .card { padding: 20px 18px; }
+    .input-row { grid-template-columns: 1fr; gap: 12px; }
+    .result-main { flex-direction: column; gap: 16px; text-align: center; }
+    .result-mini { grid-template-columns: repeat(2, 1fr); }
+    .freq-btn { font-size: 0.78rem; padding: 10px 4px; }
+    .results-hero { grid-template-columns: 1fr; }
+    .rm-value { font-size: 2rem !important; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="badge">Dollar-Cost Averaging</div>
+    <h1>定投收益计算器</h1>
+    <p class="subtitle">复利的力量，藏在每一次坚持里</p>
+  </div>
+
+  <!-- Input Card -->
+  <div class="card">
+    <!-- Frequency selector -->
+    <div class="freq-section">
+      <div class="section-label">定投频率</div>
+      <div class="freq-row" id="freqGroup">
+        <button class="freq-btn" data-freq="daily">每天</button>
+        <button class="freq-btn" data-freq="weekly">每周</button>
+        <button class="freq-btn" data-freq="biweekly">每半月</button>
+        <button class="freq-btn active" data-freq="monthly">每月</button>
+        <button class="freq-btn" data-freq="yearly">每年</button>
+      </div>
+    </div>
+
+    <!-- Amount / Rate / Years -->
+    <div class="input-row">
+      <div class="input-group">
+        <label id="amountLabel">每期定投金额</label>
+        <div class="input-wrapper">
+          <input type="number" id="amount" placeholder="例：2000" min="1" step="100">
+          <span class="suffix">元</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>年化收益率</label>
+        <div class="input-wrapper">
+          <input type="number" id="rate" placeholder="例：8" min="0" step="0.1">
+          <span class="suffix">%</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>投资年限</label>
+        <div class="input-wrapper">
+          <input type="number" id="years" placeholder="例：20" min="1" step="1">
+          <span class="suffix">年</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Presets -->
+    <div class="presets">
+      <span style="font-size:0.74rem;color:#5a5c78;line-height:2.1;">快捷预设：</span>
+      <span class="preset-chip" onclick="setPreset(2000, 8, 10)">月投2K·年化8%·10年</span>
+      <span class="preset-chip" onclick="setPreset(5000, 10, 20)">月投5K·年化10%·20年</span>
+      <span class="preset-chip" onclick="setPreset(10000, 12, 30)">月投1W·年化12%·30年</span>
+      <span class="preset-chip" onclick="setPreset(100, 6, 5)">日投100·年化6%·5年</span>
+    </div>
+
+    <!-- Buttons -->
+    <div class="btn-row" style="margin-top:20px;">
+      <button class="btn btn-primary" onclick="calculate()">开始计算</button>
+      <button class="btn btn-secondary" onclick="resetAll()">重置</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-section" id="results">
+    <div class="card">
+      <div class="results-hero">
+        <div class="result-main">
+          <div>
+            <div class="rm-label">最终总价值</div>
+            <div class="rm-value" id="finalValue">--</div>
+          </div>
+          <div class="rm-badge profit" id="profitBadge">--</div>
+        </div>
+        <div class="result-mini">
+          <div class="rm-item">
+            <div class="rmi-label">投入总本金</div>
+            <div class="rmi-value" id="totalInvested">--</div>
+          </div>
+          <div class="rm-item">
+            <div class="rmi-label">累计收益</div>
+            <div class="rmi-value accent-green" id="totalProfit">--</div>
+          </div>
+          <div class="rm-item">
+            <div class="rmi-label">总收益率</div>
+            <div class="rmi-value accent-blue" id="returnRate">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="ch-title">收益走势</span>
+          <div class="chart-legend">
+            <span><span class="legend-dot asset"></span>资产总价值</span>
+            <span><span class="legend-dot cost"></span>投入本金</span>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ===== STATE ===== */
+let chart = null;
+let currentFreq = 'monthly';
+
+const freqPeriods = {
+  daily:   365,
+  weekly:  52,
+  biweekly: 24,
+  monthly: 12,
+  yearly:  1,
+};
+
+const freqLabels = {
+  daily:   '每天',
+  weekly:  '每周',
+  biweekly: '每半月',
+  monthly: '每月',
+  yearly:  '每年',
+};
+
+/* ===== FREQ BUTTONS ===== */
+document.querySelectorAll('.freq-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.freq-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFreq = btn.dataset.freq;
+    document.getElementById('amountLabel').textContent = '每期定投金额（' + freqLabels[currentFreq] + '）';
+    if (document.getElementById('results').classList.contains('show')) calculate();
+  });
+});
+
+/* ===== HELPERS ===== */
+function fmt(n) {
+  if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
+  if (Math.abs(n) >= 1e4) return (n / 1e4).toFixed(2) + ' 万';
+  return Number(n).toFixed(2);
+}
+
+function setPreset(amount, rate, years) {
+  document.getElementById('amount').value = amount;
+  document.getElementById('rate').value = rate;
+  document.getElementById('years').value = years;
+  calculate();
+}
+
+/* ===== CALCULATE ===== */
+function calculate() {
+  const amount = parseFloat(document.getElementById('amount').value);
+  const annualRate = parseFloat(document.getElementById('rate').value);
+  const years = parseInt(document.getElementById('years').value);
+
+  if (!amount || amount <= 0 || isNaN(annualRate) || annualRate < 0 || !years || years <= 0) {
+    alert('请填写所有字段，且数值必须大于 0');
+    return;
+  }
+
+  const periodsPerYear = freqPeriods[currentFreq];
+  const totalPeriods = years * periodsPerYear;
+  const periodRate = annualRate / 100 / periodsPerYear;
+  const totalInvested = amount * totalPeriods;
+
+  let finalValue;
+  if (periodRate === 0) {
+    finalValue = totalInvested;
+  } else {
+    // FV of annuity due: PMT * ((1+r)^n - 1) / r * (1+r)
+    finalValue = amount * ((Math.pow(1 + periodRate, totalPeriods) - 1) / periodRate) * (1 + periodRate);
+  }
+
+  const totalProfit = finalValue - totalInvested;
+  const returnPercent = totalInvested > 0 ? (totalProfit / totalInvested) * 100 : 0;
+
+  // Update DOM
+  document.getElementById('finalValue').textContent = '¥ ' + fmt(finalValue);
+  document.getElementById('totalInvested').textContent = '¥ ' + fmt(totalInvested);
+  document.getElementById('totalProfit').textContent = '+ ¥ ' + fmt(totalProfit);
+  document.getElementById('returnRate').textContent = '+ ' + returnPercent.toFixed(1) + '%';
+  document.getElementById('profitBadge').textContent = '累计收益 +¥' + fmt(totalProfit);
+
+  document.getElementById('results').classList.add('show');
+  drawChart(amount, periodRate, totalPeriods, periodsPerYear);
+
+  setTimeout(() => {
+    document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 100);
+}
+
+/* ===== CHART ===== */
+function drawChart(amount, periodRate, totalPeriods, periodsPerYear) {
+  const labels = [];
+  const investedData = [];
+  const valueData = [];
+
+  // Show ~40 data points
+  const step = Math.max(1, Math.floor(totalPeriods / 40));
+
+  for (let p = 0; p <= totalPeriods; p += step) {
+    const yr = p / periodsPerYear;
+    labels.push(yr.toFixed(1) + '年');
+
+    const invested = amount * p;
+    let value;
+    if (periodRate === 0) {
+      value = invested;
+    } else {
+      value = amount * ((Math.pow(1 + periodRate, p) - 1) / periodRate) * (1 + periodRate);
+    }
+    investedData.push(invested);
+    valueData.push(value);
+  }
+
+  // ensure final data point
+  if (totalPeriods % step !== 0) {
+    const yr = totalPeriods / periodsPerYear;
+    labels.push(yr.toFixed(1) + '年');
+    investedData.push(amount * totalPeriods);
+    let fv;
+    if (periodRate === 0) {
+      fv = amount * totalPeriods;
+    } else {
+      fv = amount * ((Math.pow(1 + periodRate, totalPeriods) - 1) / periodRate) * (1 + periodRate);
+    }
+    valueData.push(fv);
+  }
+
+  if (chart) chart.destroy();
+
+  const ctx = document.getElementById('chart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '资产总价值',
+          data: valueData,
+          borderColor: '#8b5cf6',
+          backgroundColor: (ctx) => {
+            const g = ctx.chart.ctx.createLinearGradient(0, 0, 0, 380);
+            g.addColorStop(0, 'rgba(139, 92, 246, 0.30)');
+            g.addColorStop(0.5, 'rgba(139, 92, 246, 0.06)');
+            g.addColorStop(1, 'rgba(139, 92, 246, 0.0)');
+            return g;
+          },
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHitRadius: 12,
+          borderWidth: 2.8,
+          order: 1,
+        },
+        {
+          label: '投入本金',
+          data: investedData,
+          borderColor: '#3b82f6',
+          borderDash: [6, 4],
+          tension: 0.4,
+          pointRadius: 0,
+          pointHitRadius: 12,
+          borderWidth: 2.2,
+          fill: false,
+          order: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        intersect: false,
+        mode: 'index',
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(12, 14, 32, 0.94)',
+          titleColor: '#b0b2c8',
+          bodyColor: '#e8eaf0',
+          borderColor: 'rgba(255,255,255,0.08)',
+          borderWidth: 1,
+          padding: 14,
+          titleFont: { size: 12 },
+          bodyFont: { size: 13 },
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ': ¥' + fmt(ctx.raw),
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#4a4c68', maxTicksLimit: 12, font: { size: 10.5 } },
+          grid: { color: 'rgba(255,255,255,0.03)' },
+        },
+        y: {
+          ticks: {
+            color: '#4a4c68',
+            font: { size: 10.5 },
+            callback: (v) => fmt(v),
+          },
+          grid: { color: 'rgba(255,255,255,0.04)' },
+        },
+      },
+    },
+  });
+}
+
+function resetAll() {
+  document.getElementById('amount').value = '';
+  document.getElementById('rate').value = '';
+  document.getElementById('years').value = '';
+  document.getElementById('results').classList.remove('show');
+  if (chart) { chart.destroy(); chart = null; }
+}
+</script>
+</body>
+</html>
